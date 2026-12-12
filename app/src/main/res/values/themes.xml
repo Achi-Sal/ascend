@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Ascend" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/system_bg</item>
+        <item name="android:statusBarColor">@color/system_bg</item>
+        <item name="android:navigationBarColor">@color/system_bg</item>
+    </style>
+</resources>

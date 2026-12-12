@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- outer diamond frame -->
+    <path android:pathData="M54,22 L84,54 L54,86 L24,54 Z"
+        android:strokeColor="#FF38BDF8" android:strokeWidth="2.5"
+        android:fillColor="#00000000" android:strokeLineJoin="miter" />
+    <!-- glow layer -->
+    <path android:pathData="M54,22 L84,54 L54,86 L24,54 Z"
+        android:strokeColor="#5538BDF8" android:strokeWidth="6"
+        android:fillColor="#00000000" />
+    <!-- ascending chevrons -->
+    <path android:pathData="M40,62 L54,47 L68,62 L63,62 L54,52.5 L45,62 Z"
+        android:fillColor="#FFE0F2FE" />
+    <path android:pathData="M40,72 L54,57 L68,72 L63,72 L54,62.5 L45,72 Z"
+        android:fillColor="#FF7DD3FC" />
+    <path android:pathData="M54,33 L58,40 L54,44 L50,40 Z"
+        android:fillColor="#FFE0F2FE" />
+</vector>

@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Security rules for an Ascend guild server (Firebase Anonymous Auth + Cloud Firestore).
+// Paste into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Public hunter cards: any signed-in guild member can look one up by Hunter ID;
+    // only the owner can write their own.
+    match /hunters/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['hunterId', 'name', 'snapshot', 'updatedAt'])
+        && request.resource.data.snapshot is string
+        && request.resource.data.snapshot.size() < 20000;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Friend requests; status "accepted" = friendship. Document id is "<from>_<to>".
+    match /friendRequests/{id} {
+      allow read: if request.auth != null
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+
+      allow create: if request.auth != null
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.to
+        && request.resource.data.status == 'pending';
+
+      // Only the recipient can accept, and only the status may change.
+      allow update: if request.auth != null
+        && resource.data.to == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'accepted';
+
+      // Either side can cancel, decline or unfriend.
+      allow delete: if request.auth != null
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+  }
+}
