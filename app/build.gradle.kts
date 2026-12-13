@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-// Optional release signing: create fitness-app/keystore.properties with
+// Optional release signing: create keystore.properties (repo root) with
 // storeFile, storePassword, keyAlias, keyPassword. Without it the release
 // build falls back to the debug key so it is still installable.
 val keystoreProps = Properties().apply {

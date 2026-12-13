@@ -163,7 +163,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Live friend requests use your own free Firebase project (Anonymous Auth + Firestore). " +
-                        "One person creates it, then shares the invite code so everyone joins the same guild. Steps: fitness-app/README.md.",
+                        "One person creates it, then shares the invite code so everyone joins the same guild. Setup steps are in the README of the Ascend repository.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(Modifier.height(8.dp))

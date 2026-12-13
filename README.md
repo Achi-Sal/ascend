@@ -97,13 +97,13 @@ everyone by XP.
 Requirements: JDK 17+ and the Android SDK (platform 35).
 
 ```bash
-cd fitness-app
+git clone https://github.com/Achi-Sal/ascend.git && cd ascend
 ./gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ./gradlew testDebugUnitTest        # unit, integration and screenshot tests (Robolectric)
 ./gradlew recordRoborazziDebug     # re-render screenshots into app/build/screens/
 ```
 
-To sign with your own key, create `fitness-app/keystore.properties` (gitignored):
+To sign with your own key, create `keystore.properties` in the repository root (gitignored):
 
 ```properties
 storeFile=/path/to/ascend.jks
