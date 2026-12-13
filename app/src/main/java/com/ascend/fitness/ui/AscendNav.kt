@@ -36,6 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -57,9 +59,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.flow.merge
 import com.ascend.fitness.AppContainer
 import com.ascend.fitness.data.friends.ShareCodes
 import com.ascend.fitness.domain.Muscle
+import com.ascend.fitness.domain.NoteTarget
 import com.ascend.fitness.ui.components.SystemBackground
 import com.ascend.fitness.ui.components.neonGlow
 import com.ascend.fitness.ui.screens.CustomExerciseScreen
@@ -70,6 +74,8 @@ import com.ascend.fitness.ui.screens.GuildScreen
 import com.ascend.fitness.ui.screens.InsightScreen
 import com.ascend.fitness.ui.screens.LibraryScreen
 import com.ascend.fitness.ui.screens.MuscleDetailScreen
+import com.ascend.fitness.ui.screens.NotificationPrompt
+import com.ascend.fitness.ui.screens.NotificationSettings
 import com.ascend.fitness.ui.screens.OnboardingScreen
 import com.ascend.fitness.ui.screens.RanksScreen
 import com.ascend.fitness.ui.screens.ResearchScreen
@@ -78,6 +84,7 @@ import com.ascend.fitness.ui.screens.StatusScreen
 import com.ascend.fitness.ui.screens.SummaryScreen
 import com.ascend.fitness.ui.screens.TrainScreen
 import com.ascend.fitness.ui.screens.WorkoutEditorScreen
+import com.ascend.fitness.ui.screens.rememberNotificationAccess
 import com.ascend.fitness.ui.theme.Sys
 
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer") }
@@ -117,7 +124,13 @@ private val tabs = listOf(
 )
 
 @Composable
-fun AscendRoot(container: AppContainer, sharedText: String? = null, onSharedTextHandled: () -> Unit = {}) {
+fun AscendRoot(
+    container: AppContainer,
+    sharedText: String? = null,
+    onSharedTextHandled: () -> Unit = {},
+    openTarget: String? = null,
+    onOpenTargetHandled: () -> Unit = {},
+) {
     CompositionLocalProvider(LocalContainer provides container) {
         val main = appViewModel { MainViewModel(it) }
         val guild = appViewModel { GuildViewModel(it) }
@@ -125,7 +138,7 @@ fun AscendRoot(container: AppContainer, sharedText: String? = null, onSharedText
         val nav = rememberNavController()
         val snackbar = remember { SnackbarHostState() }
 
-        LaunchedEffect(Unit) { main.events.collect { snackbar.showSnackbar(it) } }
+        LaunchedEffect(Unit) { merge(main.events, container.messages).collect { snackbar.showSnackbar(it) } }
         LaunchedEffect(state.profile != null) { if (state.profile != null) guild.refresh(state.snapshot) }
         LaunchedEffect(sharedText, state.profile) {
             val text = sharedText ?: return@LaunchedEffect
@@ -141,7 +154,7 @@ fun AscendRoot(container: AppContainer, sharedText: String? = null, onSharedText
             when {
                 state.loading -> Unit
                 state.profile == null -> OnboardingScreen(onAwaken = { name, bw, lbs -> main.createProfile(name, bw, lbs) })
-                else -> MainScaffold(nav, main, guild, state, snackbar)
+                else -> MainScaffold(nav, main, guild, state, snackbar, openTarget, onOpenTargetHandled)
             }
         }
     }
@@ -154,7 +167,10 @@ private fun MainScaffold(
     guild: GuildViewModel,
     state: AppState,
     snackbar: SnackbarHostState,
+    openTarget: String?,
+    onOpenTargetHandled: () -> Unit,
 ) {
+    val container = LocalContainer.current
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val onTab = tabs.any { it.route == route }
@@ -164,12 +180,41 @@ private fun MainScaffold(
         if (activeId != null) openEditor(activeId) else main.startWorkout(name, ids) { openEditor(it) }
     }
     val nextRaid = "Raid #${state.progress.totalWorkouts + 1}"
+    fun openTab(tab: String) = nav.navigate(tab) {
+        popUpTo(Routes.STATUS) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+
+    // A tapped notification names the screen to show.
+    LaunchedEffect(openTarget) {
+        val target = openTarget?.let { t -> NoteTarget.entries.firstOrNull { it.name == t } } ?: return@LaunchedEffect
+        when (target) {
+            NoteTarget.WORKOUT -> if (activeId != null) openEditor(activeId) else nav.popBackStack(Routes.STATUS, inclusive = false)
+            NoteTarget.STATUS -> nav.popBackStack(Routes.STATUS, inclusive = false)
+            NoteTarget.RANKS -> openTab(Routes.RANKS)
+            NoteTarget.TRAIN -> openTab(Routes.TRAIN)
+            NoteTarget.INSIGHT -> openTab(Routes.INSIGHT)
+            NoteTarget.GUILD -> openTab(Routes.GUILD)
+        }
+        onOpenTargetHandled()
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.weight(1f)) {
             NavHost(nav, startDestination = Routes.STATUS) {
                 composable(Routes.STATUS) {
+                    val access = rememberNotificationAccess()
+                    var promptHidden by remember { mutableStateOf(container.notifyPrefs.promptDismissed) }
                     StatusScreen(
+                        banner = if (access.enabled || promptHidden) null else {
+                            {
+                                NotificationPrompt(
+                                    onEnable = access.request,
+                                    onDismiss = { container.notifyPrefs.promptDismissed = true; promptHidden = true },
+                                )
+                            }
+                        },
                         state = state,
                         onStartWorkout = { startWorkout(nextRaid) },
                         onAcceptQuest = { q -> startWorkout("Daily Quest", listOf(q.exerciseId)) },
@@ -233,6 +278,7 @@ private fun MainScaffold(
                             nav.popBackStack(Routes.STATUS, inclusive = false)
                             if (saved) {
                                 nav.navigate(Routes.summary(id))
+                                main.announceRaid(id)
                                 guild.publishQuietly(main.state.value.snapshot)
                             } else main.notify("[SYSTEM] Empty raid discarded")
                         },
@@ -303,6 +349,7 @@ private fun MainScaffold(
                         onExport = { main.exportBackup() },
                         onImport = { text, done -> main.importBackup(text, done) },
                         onOpenResearch = { nav.navigate(Routes.RESEARCH) },
+                        notifications = { NotificationSettings() },
                     )
                 }
                 composable(Routes.LIBRARY) {
@@ -337,13 +384,7 @@ private fun MainScaffold(
             }
         }
         AnimatedVisibility(onTab, enter = fadeIn(), exit = fadeOut()) {
-            BottomBar(route) { tab ->
-                nav.navigate(tab) {
-                    popUpTo(Routes.STATUS) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
+            BottomBar(route) { tab -> openTab(tab) }
         }
     }
 }

@@ -54,6 +54,7 @@ fun StatusScreen(
     onOpenSettings: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenInsight: () -> Unit,
+    banner: (@Composable () -> Unit)? = null,
 ) {
     val p = state.progress
     val profile = state.profile ?: return
@@ -68,6 +69,8 @@ fun StatusScreen(
                 IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Sys.Cyan) }
             }
         }
+
+        if (banner != null) item { banner() }
 
         // ── Hunter card ──
         item {

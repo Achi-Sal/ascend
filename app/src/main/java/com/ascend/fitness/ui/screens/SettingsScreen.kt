@@ -65,6 +65,7 @@ fun SettingsScreen(
     onExport: suspend () -> String,
     onImport: (String, (Result<Unit>) -> Unit) -> Unit,
     onOpenResearch: () -> Unit,
+    notifications: @Composable () -> Unit = {},
 ) {
     val profile = state.profile ?: return
     val context = LocalContext.current
@@ -145,6 +146,8 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            notifications()
 
             // ── Guild server
             SystemPanel(Modifier.fillMaxWidth(), title = "Guild server", accent = if (guild.connected) Sys.Success else Sys.Cyan) {

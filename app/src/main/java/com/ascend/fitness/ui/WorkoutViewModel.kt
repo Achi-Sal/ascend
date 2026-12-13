@@ -11,11 +11,10 @@ import com.ascend.fitness.domain.ExerciseCatalog
 import com.ascend.fitness.domain.ExerciseLibrary
 import com.ascend.fitness.domain.LoggedSet
 import com.ascend.fitness.domain.Tracking
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,9 +41,13 @@ data class EditorState(
 class WorkoutViewModel(private val c: AppContainer, val workoutId: Long) : ViewModel() {
     private val repo = c.repository
 
-    private val _restEndsAt = MutableStateFlow<Long?>(null)
-    val restEndsAt: StateFlow<Long?> = _restEndsAt.asStateFlow()
-    var restSeconds = 90
+    private val timer = c.restTimer
+
+    /** When this workout's rest ends; the timer itself lives in the app so it survives leaving the screen. */
+    val restEndsAt: StateFlow<Long?> = timer.rest
+        .map { r -> r?.takeIf { it.workoutId == workoutId }?.endsAt }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, timer.rest.value?.takeIf { it.workoutId == workoutId }?.endsAt)
+    val restSeconds: Int get() = c.notifyPrefs.settings.value.restSeconds
 
     /** Set edits are read-modify-write; serialise them so fast typing can't reorder writes. */
     private val setLock = Mutex()
@@ -104,26 +107,53 @@ class WorkoutViewModel(private val c: AppContainer, val workoutId: Long) : ViewM
             }
         }
         if (nowDone && !set.warmup && tracking != Tracking.DISTANCE_TIME && state.value.isActive) {
-            _restEndsAt.value = System.currentTimeMillis() + restSeconds * 1000L
+            timer.start(workoutId, restSeconds, nextLabel(set.id, repo.getProfile()?.useLbs ?: false))
         }
     }
 
-    fun extendRest(seconds: Int) {
-        _restEndsAt.value = (_restEndsAt.value ?: System.currentTimeMillis()) + seconds * 1000L
+    /** "Next: Bench Press · set 3 · 80 kg × 8", for the rest notification. */
+    private fun nextLabel(doneSetId: Long, lbs: Boolean): String {
+        val flat = state.value.exercises.flatMap { e -> e.sets.map { e to it } }
+        val idx = flat.indexOfFirst { it.second.id == doneSetId }
+        fun open(p: Pair<EditorExercise, SetEntity>) = !p.second.completed && !p.second.warmup && p.second.id != doneSetId
+        val (e, s) = flat.drop(idx + 1).firstOrNull(::open) ?: flat.firstOrNull(::open)
+            ?: return "All sets done. Finish the raid to claim your XP."
+        val working = e.sets.filter { !it.warmup }
+        val n = working.indexOfFirst { it.id == s.id } + 1
+        val prev = e.previous.filter { !it.warmup }.getOrNull(n - 1)
+        val weight = s.weightKg ?: prev?.weightKg
+        val reps = s.reps ?: prev?.reps
+        val dur = s.durationSec ?: prev?.durationSec
+        val target = when (e.exercise.tracking) {
+            Tracking.WEIGHT_REPS -> listOfNotNull(weight?.let { Fmt.weight(it, lbs) }, reps?.let { "$it" }).joinToString(" × ")
+            Tracking.BODYWEIGHT_REPS -> listOfNotNull(reps?.let { "$it reps" }, weight?.takeIf { it > 0 }?.let { "+" + Fmt.weight(it, lbs) }).joinToString(" ")
+            Tracking.DURATION -> dur?.let { Fmt.duration(it) } ?: ""
+            Tracking.DISTANCE_TIME -> ""
+        }
+        return listOf("Next: ${e.exercise.name}", "set $n", target).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
-    fun skipRest() {
-        _restEndsAt.value = null
+    fun extendRest(seconds: Int) = timer.extend(seconds)
+
+    fun skipRest() = timer.skip()
+
+    /** The countdown reached zero while the editor was on screen. */
+    fun completeRest() = timer.completeInApp()
+
+    /** The editor tells the timer when it is on screen, so the alarm doesn't also post a notification. */
+    fun setEditorVisible(visible: Boolean) {
+        timer.editorVisible = visible
     }
 
     fun rename(name: String) = viewModelScope.launch { repo.renameWorkout(workoutId, name) }
 
     fun finish(onResult: (Boolean) -> Unit) = viewModelScope.launch {
-        _restEndsAt.value = null
+        timer.clearFor(workoutId)
         onResult(repo.finishWorkout(workoutId))
     }
 
     fun discard(onDone: () -> Unit) = viewModelScope.launch {
+        timer.clearFor(workoutId)
         repo.deleteWorkout(workoutId)
         onDone()
     }

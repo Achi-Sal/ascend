@@ -93,6 +93,9 @@ class WorkoutFlowTest {
         assertTrue(sets.all { it.completed })
         assertEquals(listOf(80.0, 80.0, 82.5), sets.map { it.weightKg })
         assertTrue(vm.restEndsAt.value != null)
+        // The rest notification names what comes next.
+        val next = container.restTimer.rest.value!!.next
+        assertTrue(next, next.startsWith("Next: ") && next.contains("Lateral Raise"))
 
         compose.mainClock.autoAdvance = false
         compose.setContent {

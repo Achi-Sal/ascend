@@ -58,6 +58,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -194,11 +197,19 @@ fun WorkoutEditorScreen(
     var renaming by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    // While the editor is on screen it ends the rest itself; otherwise the alarm notification does.
+    LifecycleStartEffect(vm) {
+        vm.setEditorVisible(true)
+        vm.restEndsAt.value?.let { if (System.currentTimeMillis() >= it) vm.completeRest() }
+        onStopOrDispose { vm.setEditorVisible(false) }
+    }
     LaunchedEffect(restEnds, now) {
-        if (restEnds != null && now >= restEnds!!) {
+        if (restEnds != null && now >= restEnds!! && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            vm.skipRest()
+            vm.completeRest()
         }
     }
     val w = st.workout
