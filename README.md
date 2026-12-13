@@ -29,8 +29,8 @@ before you reinstall, reset or switch phones.
 
 **Log raids (workouts).** 103 built-in exercises plus your own. Each set records weight × reps,
 time or distance, with optional RPE and a warm-up flag. Last session's numbers appear next to every
-set; tick an empty set to repeat them. A rest timer starts when you tick a set. Old workouts can be
-edited or deleted.
+set; tick an empty set to repeat them. A rest timer starts when you tick a set and keeps running
+(with a notification) if you leave the app. Old workouts can be edited or deleted.
 
 **Ranks on a body map.** Every completed working set earns XP for the muscles it trains: 10 XP for
 each primary muscle, 5 for each secondary. PRs add a bonus. Each muscle climbs its own tier,
@@ -57,6 +57,23 @@ coverage map.
 - progressive-overload targets for your recent lifts.
 
 There's also a daily quest: 3 sets for your weakest muscle, worth +60 XP.
+
+**Notifications.** The System reaches you outside the app too. Each type has its own switch in
+**Settings › Notifications** and its own Android channel:
+
+| Notification | When |
+|---|---|
+| Rest timer | A countdown on the lock screen while you rest (+30s / Skip buttons), then an alert with your next set, e.g. *Next: Bench Press · set 3 · 80 kg × 8*. Rest length: 1–4 min. |
+| Daily quest | At your reminder time (default 18:00) if today's quest isn't done, with progress so far and whether it would level you up. |
+| Training reminders | At most one a day, in this order: **streak in danger** (weekend, fewer than 2 raids this week); **comeback** after 3, 5, 7 and 14 days without a raid; **neglected muscles** with an exercise to fix them; **close to a tier up** (1–3 sets away). Never on a day you trained. |
+| Weekly report | Monday from 09:00: last week's raids, hard sets, XP, muscles on target and muscles missed. |
+| System messages | After each raid, one message with XP, level and rank ups, tier promotions and new records; and when a daily quest is completed. |
+| Guild | New friend requests, accepted requests, friends levelling or ranking up, and leaderboard passes (needs a guild server). |
+
+Reminders stay quiet from 22:00 to 08:00 and while the app is open (guild news shows in the app
+instead). Android 13+ asks for permission the first time; the Status screen offers it, and
+Settings has a test button. Background checks run about every 30 minutes, so a reminder can arrive
+up to half an hour after its time, or later when Android's battery saver delays background work.
 
 **Research-based.** Muscle roles come from EMG and MRI studies found through PubMed. Each
 exercise shows its research note and source. The full write-up, with DOIs, is in
@@ -116,14 +133,16 @@ keyPassword=…
 
 ```
 app/src/main/java/com/ascend/fitness/
-  domain/   Muscle groups, tiers, exercise library, ProgressEngine (XP/ranks/PRs), SuggestionEngine, Research
+  domain/   Muscle groups, tiers, exercise library, ProgressEngine (XP/ranks/PRs), SuggestionEngine,
+            ReminderEngine (which reminders are due), Research
   data/     Room database, repository, backup; friends/ (share codes, Firebase guild)
+  notify/   Notification channels, rest-timer alarm, background reminder worker, guild sync, message builders
   ui/       Compose screens, view models, theme, body map (ui/body), System UI kit (ui/components)
 app/src/test/  Engine and library tests, DB + editor integration test, app launch test, screenshot tests
 docs/          RESEARCH.md, firestore.rules, screenshots
 ```
 
-Stack: Kotlin, Jetpack Compose (Material 3), Room, kotlinx.serialization, Navigation Compose, and
+Stack: Kotlin, Jetpack Compose (Material 3), Room, kotlinx.serialization, Navigation Compose, WorkManager, and
 Firebase Auth + Firestore (optional, configured at runtime).
 
 ## Credits

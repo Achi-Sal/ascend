@@ -23,6 +23,8 @@ import com.ascend.fitness.domain.SuggestionEngine
 import com.ascend.fitness.domain.Suggestions
 import com.ascend.fitness.domain.Tracking
 import com.ascend.fitness.domain.Workout
+import com.ascend.fitness.notify.QuestKeeper
+import com.ascend.fitness.notify.SystemNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -31,10 +33,13 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,13 +112,13 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
                 val q = s.quest
                 if (q == null || q.date != today) {
                     if (repo.quest(today) == null) {
-                        val familiar = s.workouts.flatMap { w -> w.exercises.map { it.exerciseId } }.toSet()
-                        val quest = SuggestionEngine.dailyQuest(today, s.progress, s.catalog, s.equipment, familiar, s.weeklyTarget)
+                        val quest = QuestKeeper.issue(today, s.progress, s.catalog, s.equipment, s.workouts, s.weeklyTarget)
                         repo.saveQuest(quest.toEntity())
                     }
                 } else if (!q.completed && s.questProgress >= q.targetSets) {
                     repo.saveQuest(q.copy(completed = true).toEntity())
                     _events.tryEmit("[SYSTEM] Daily Quest complete: +${q.xpReward} XP")
+                    c.notifier.post(SystemNotes.questComplete(q))
                 }
             }
         }
@@ -156,6 +161,19 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             if (SuggestionEngine.questProgress(q, others, s.catalog) >= q.targetSets) q else q.copy(completed = false)
         }
         return ProgressEngine.compute(rest, s.catalog, quests, s.now, zone, s.weeklyTarget, s.profile?.bodyweightKg ?: 75.0)
+    }
+
+    /**
+     * Posts the System's message for a cleared raid: XP, level and rank ups, tier ups and records,
+     * bundled into one notification. Waits for the finished workout to reach the state first.
+     */
+    fun announceRaid(workoutId: Long) = viewModelScope.launch {
+        val s = withTimeoutOrNull(5_000) { state.first { st -> st.workouts.any { it.id == workoutId } } } ?: return@launch
+        val w = s.workouts.first { it.id == workoutId }
+        val reward = withContext(Dispatchers.Default) {
+            ProgressEngine.reward(w, progressWithout(workoutId), s.progress, s.catalog)
+        }
+        c.notifier.post(SystemNotes.raidCleared(w, reward, s.catalog, s.useLbs))
     }
 
     fun createProfile(name: String, bodyweightKg: Double, useLbs: Boolean) = viewModelScope.launch {

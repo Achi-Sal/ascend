@@ -1,6 +1,13 @@
 package com.ascend.fitness.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.ascend.fitness.notify.NotifySettings
+import com.ascend.fitness.ui.screens.NotificationPrompt
+import com.ascend.fitness.ui.screens.NotificationsPanel
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -95,4 +102,14 @@ class ScreenshotTest {
     @Test fun onboarding() = shot("10_onboarding") { OnboardingScreen(onAwaken = { _, _, _ -> }) }
 
     @Test fun research() = shot("11_research") { ResearchScreen(onBack = {}) }
+
+    @Test fun notifications() = shot("13_notifications") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NotificationPrompt(onEnable = {}, onDismiss = {})
+            NotificationsPanel(
+                settings = NotifySettings(weekly = false), enabled = true,
+                onEnable = {}, onChange = {}, onTest = {}, message = "Test notification sent.",
+            )
+        }
+    }
 }

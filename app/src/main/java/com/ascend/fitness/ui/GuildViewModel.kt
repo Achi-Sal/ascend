@@ -58,24 +58,10 @@ class GuildViewModel(private val c: AppContainer) : ViewModel() {
     fun refresh(me: HunterSnapshot?) {
         if (!guild.isConfigured) return
         busy(clearMessages = false) {
-            guild.connect()
-            if (me != null) guild.publish(me)
-            val incoming = guild.incoming()
-            val outgoing = guild.outgoing()
-            val friends = guild.friends()
-            val keep = friends.map { "cloud:${it.uid}" }.toSet()
-            repo.allFriends().filter { it.source == "cloud" && it.key !in keep }.forEach { repo.deleteFriend(it.key) }
-            for (f in friends) {
-                repo.saveFriend(
-                    FriendEntity(
-                        key = "cloud:${f.uid}", source = "cloud", uid = f.uid, hunterId = f.snapshot.hunterId,
-                        name = f.snapshot.name,
-                        snapshotJson = ShareCodes.json.encodeToString(HunterSnapshot.serializer(), f.snapshot),
-                        updatedAt = f.snapshot.updatedAt,
-                    ),
-                )
-            }
-            _state.update { it.copy(connected = true, incoming = incoming, outgoing = outgoing) }
+            val out = c.guildSync.sync(me)
+            // The app is open, so news goes to the snackbar rather than the notification shade.
+            out.notes.forEach { c.showInApp(it) }
+            _state.update { it.copy(connected = true, incoming = out.incoming, outgoing = out.outgoing) }
         }
     }
 
@@ -99,6 +85,7 @@ class GuildViewModel(private val c: AppContainer) : ViewModel() {
             return@busy
         }
         guild.sendRequest(me, target)
+        c.notifyPrefs.rememberOutgoing(target.uid, target.snapshot.name)
         _state.update { it.copy(message = "Friend request sent to ${target.snapshot.name}", outgoing = guild.outgoing()) }
     }
 

@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Rest-timer alarm. USE_EXACT_ALARM is granted automatically on Android 13+;
+         SCHEDULE_EXACT_ALARM covers Android 12 and 12L. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
 
     <application
         android:name=".AscendApp"
@@ -27,5 +34,9 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".notify.RestReceiver"
+            android:exported="false" />
     </application>
 </manifest>
